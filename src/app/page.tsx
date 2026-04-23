@@ -13,6 +13,10 @@ export default function ChatPage() {
     }
   ]);
   const [character, setCharacter] = useState("Calm Friend");
+  const [mood, setMood] = useState("");
+  const [moodNote, setMoodNote] = useState("");
+  const [moodHistory, setMoodHistory] = useState<any[]>([]);
+  const [savingMood, setSavingMood] = useState(false);
 
   useEffect(() => {
     // Check initial session
@@ -34,20 +38,56 @@ export default function ChatPage() {
       return;
     }
 
-    const fetchMessages = async () => {
-      const { data, error } = await supabase
+    const fetchHistory = async () => {
+      // Fetch Chat Messages
+      const { data: msgData } = await supabase
         .from("messages")
         .select("role, content")
-        .eq("user_id", user.id) // Filter by current user
+        .eq("user_id", user.id)
         .order("created_at", { ascending: true });
 
-      if (data && data.length > 0) {
-        setMessages(data);
+      if (msgData && msgData.length > 0) {
+        setMessages(msgData);
+      }
+
+      // Fetch Mood History
+      const { data: moodData } = await supabase
+        .from("moods")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { descending: true })
+        .limit(7);
+
+      if (moodData) {
+        setMoodHistory(moodData);
       }
     };
 
-    fetchMessages();
+    fetchHistory();
   }, [user]);
+
+  const saveMood = async () => {
+    if (!mood || !user) return;
+    setSavingMood(true);
+
+    const { error } = await supabase.from("moods").insert([
+      { user_id: user.id, mood, note: moodNote }
+    ]);
+
+    if (!error) {
+      setMood("");
+      setMoodNote("");
+      // Refresh history
+      const { data } = await supabase
+        .from("moods")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { descending: true })
+        .limit(7);
+      if (data) setMoodHistory(data);
+    }
+    setSavingMood(false);
+  };
 
   const handleLogin = async () => {
     await supabase.auth.signInWithOAuth({
@@ -131,6 +171,61 @@ export default function ChatPage() {
       <p className="text-xs text-gray-500 mt-3 text-center">
         This app is for support, not medical diagnosis. If you are in immediate danger, contact local emergency services or a crisis hotline.
       </p>
+
+      {user && (
+        <div style={{ marginTop: "40px", padding: "20px", background: "#f9f9f9", borderRadius: "12px", border: "1px solid #eee" }}>
+          <h3>How are you feeling?</h3>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "15px" }}>
+            {["Happy", "Calm", "Neutral", "Sad", "Anxious", "Angry", "Tired"].map((m) => (
+              <button 
+                key={m} 
+                onClick={() => setMood(m)}
+                style={{ 
+                  padding: "8px 12px", 
+                  borderRadius: "20px", 
+                  border: "1px solid #ccc",
+                  background: mood === m ? "#007AFF" : "white",
+                  color: mood === m ? "white" : "black",
+                  cursor: "pointer"
+                }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          {mood && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <textarea 
+                placeholder="What happened today? (Optional)"
+                value={moodNote}
+                onChange={(e) => setMoodNote(e.target.value)}
+                style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", minHeight: "60px" }}
+              />
+              <button 
+                onClick={saveMood} 
+                disabled={savingMood}
+                style={{ padding: "10px", borderRadius: "8px", background: "#34C759", color: "white", border: "none", cursor: "pointer" }}
+              >
+                {savingMood ? "Saving..." : "Save Daily Mood"}
+              </button>
+            </div>
+          )}
+
+          {moodHistory.length > 0 && (
+            <div style={{ marginTop: "20px" }}>
+              <h4>Recent Moods</h4>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                {moodHistory.map((h, i) => (
+                  <div key={i} style={{ fontSize: "0.9rem", padding: "8px", background: "white", borderRadius: "6px", border: "1px solid #eee" }}>
+                    <strong>{h.mood}</strong> — {new Date(h.created_at).toLocaleDateString()}
+                    {h.note && <div style={{ color: "#666", fontSize: "0.8rem", marginTop: "4px" }}>{h.note}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
