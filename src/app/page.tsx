@@ -1,0 +1,75 @@
+"use client";
+
+import { useState } from "react";
+
+export default function ChatPage() {
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<{ role: string; content: string }[]>([
+    {
+      role: "ai",
+      content: "Hi, I’m here with you. Tell me what’s on your mind today."
+    }
+  ]);
+  const [character, setCharacter] = useState("Calm Friend");
+
+  const sendMessage = async () => {
+    if (!input.trim()) return;
+
+    const userText = input;
+    setMessages((prev) => [...prev, { role: "user", content: userText }]);
+    setInput("");
+
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: userText,
+        character,
+      }),
+    });
+
+    const data = await res.json();
+
+    setMessages((prev) => [...prev, { role: "ai", content: data.reply }]);
+  };
+
+  return (
+    <div style={{ maxWidth: "600px", margin: "0 auto", padding: "20px", fontFamily: "sans-serif" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+        <h1 style={{ margin: 0 }}>Mental Health AI</h1>
+        <select 
+          value={character} 
+          onChange={(e) => setCharacter(e.target.value)}
+          style={{ padding: "8px", borderRadius: "4px" }}
+        >
+          <option value="Calm Friend">Calm Friend</option>
+          <option value="Wise Coach">Wise Coach</option>
+          <option value="Habit Builder">Habit Builder</option>
+          <option value="Night Support">Night Support</option>
+        </select>
+      </div>
+      <div style={{ height: "400px", overflowY: "auto", border: "1px solid #ccc", padding: "10px", marginBottom: "10px" }}>
+        {messages.map((m, i) => (
+          <div key={i} style={{ textAlign: m.role === "user" ? "right" : "left", margin: "10px 0" }}>
+            <span style={{ background: m.role === "user" ? "#007AFF" : "#E5E5EA", color: m.role === "user" ? "#fff" : "#000", padding: "8px 12px", borderRadius: "16px", display: "inline-block" }}>
+              {m.content}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: "10px" }}>
+        <input 
+          value={input} 
+          onChange={e => setInput(e.target.value)} 
+          onKeyDown={e => e.key === "Enter" && sendMessage()}
+          style={{ flex: 1, padding: "10px", borderRadius: "4px", border: "1px solid #ccc" }} 
+          placeholder="Type your message..." 
+        />
+        <button onClick={sendMessage} style={{ padding: "10px 20px" }}>Send</button>
+      </div>
+      <p className="text-xs text-gray-500 mt-3 text-center">
+        This app is for support, not medical diagnosis. If you are in immediate danger, contact local emergency services or a crisis hotline.
+      </p>
+    </div>
+  );
+}
