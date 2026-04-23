@@ -5,6 +5,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const userMessage = body.message || "";
     const character = body.character || "Empathy Bot";
+    const userId = body.userId || null;
 
     const systemPrompt = `
 You are a supportive mental health companion.
@@ -34,10 +35,10 @@ If the user expresses self-harm, suicide, or immediate danger, encourage emergen
     const data = await response.json();
     const reply = data?.choices?.[0]?.message?.content || "I’m here with you. Tell me more.";
 
-    // Save to database
+    // Save to database with userId
     await supabase.from("messages").insert([
-        { role: "user", content: userMessage, character: character },
-        { role: "ai", content: reply, character: character }
+        { role: "user", content: userMessage, character: character, user_id: userId },
+        { role: "ai", content: reply, character: character, user_id: userId }
     ]);
 
     return NextResponse.json({ reply });

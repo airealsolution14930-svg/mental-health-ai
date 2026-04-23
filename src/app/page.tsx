@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
 
 export default function ChatPage() {
+  const [user, setUser] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<{ role: string; content: string }[]>([
     {
@@ -11,6 +13,54 @@ export default function ChatPage() {
     }
   ]);
   const [character, setCharacter] = useState("Calm Friend");
+
+  useEffect(() => {
+    // Check initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setMessages([{ role: "ai", content: "Please sign in to save your chat history and start talking." }]);
+      return;
+    }
+
+    const fetchMessages = async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("role, content")
+        .eq("user_id", user.id) // Filter by current user
+        .order("created_at", { ascending: true });
+
+      if (data && data.length > 0) {
+        setMessages(data);
+      }
+    };
+
+    fetchMessages();
+  }, [user]);
+
+  const handleLogin = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin
+      }
+    });
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+  };
 
   const sendMessage = async () => {
     if (!input.trim()) return;
@@ -25,6 +75,7 @@ export default function ChatPage() {
       body: JSON.stringify({
         message: userText,
         character,
+        userId: user?.id, // Send current user ID
       }),
     });
 
@@ -37,16 +88,25 @@ export default function ChatPage() {
     <div style={{ maxWidth: "600px", margin: "0 auto", padding: "20px", fontFamily: "sans-serif" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <h1 style={{ margin: 0 }}>Mental Health AI</h1>
-        <select 
-          value={character} 
-          onChange={(e) => setCharacter(e.target.value)}
-          style={{ padding: "8px", borderRadius: "4px" }}
-        >
-          <option value="Calm Friend">Calm Friend</option>
-          <option value="Wise Coach">Wise Coach</option>
-          <option value="Habit Builder">Habit Builder</option>
-          <option value="Night Support">Night Support</option>
-        </select>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {user ? (
+            <>
+              <select 
+                value={character} 
+                onChange={(e) => setCharacter(e.target.value)}
+                style={{ padding: "8px", borderRadius: "4px" }}
+              >
+                <option value="Calm Friend">Calm Friend</option>
+                <option value="Wise Coach">Wise Coach</option>
+                <option value="Habit Builder">Habit Builder</option>
+                <option value="Night Support">Night Support</option>
+              </select>
+              <button onClick={handleLogout} style={{ padding: "8px 12px", borderRadius: "4px", background: "#f44336", color: "#white", border: "none", cursor: "pointer" }}>Logout</button>
+            </>
+          ) : (
+            <button onClick={handleLogin} style={{ padding: "8px 16px", borderRadius: "4px", background: "#4285F4", color: "white", border: "none", cursor: "pointer" }}>Login with Google</button>
+          )}
+        </div>
       </div>
       <div style={{ height: "400px", overflowY: "auto", border: "1px solid #ccc", padding: "10px", marginBottom: "10px" }}>
         {messages.map((m, i) => (
@@ -63,9 +123,10 @@ export default function ChatPage() {
           onChange={e => setInput(e.target.value)} 
           onKeyDown={e => e.key === "Enter" && sendMessage()}
           style={{ flex: 1, padding: "10px", borderRadius: "4px", border: "1px solid #ccc" }} 
-          placeholder="Type your message..." 
+          placeholder={user ? "Type your message..." : "Please login to chat"} 
+          disabled={!user}
         />
-        <button onClick={sendMessage} style={{ padding: "10px 20px" }}>Send</button>
+        <button onClick={sendMessage} style={{ padding: "10px 20px" }} disabled={!user}>Send</button>
       </div>
       <p className="text-xs text-gray-500 mt-3 text-center">
         This app is for support, not medical diagnosis. If you are in immediate danger, contact local emergency services or a crisis hotline.
